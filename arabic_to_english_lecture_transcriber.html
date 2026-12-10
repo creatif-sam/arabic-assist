@@ -1,0 +1,1384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Arabic to English Lecture Transcriber</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+    .arabic-text {
+      font-family: 'Geeza Pro', 'Noto Naskh Arabic', 'Tahoma', 'Arial', sans-serif;
+      direction: rtl;
+      text-align: right;
+      line-height: 1.85;
+    }
+    @keyframes pulse-ring {
+      0% { transform: scale(0.95); opacity: 0.7; }
+      70% { transform: scale(1.25); opacity: 0; }
+      100% { transform: scale(0.95); opacity: 0; }
+    }
+    .recording-pulse::before {
+      content: '';
+      position: absolute;
+      inset: -4px;
+      border-radius: 9999px;
+      background-color: rgb(239 68 68 / 0.45);
+      animation: pulse-ring 1.6s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+    }
+    .scroll-pane::-webkit-scrollbar {
+      width: 6px;
+    }
+    .scroll-pane::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .scroll-pane::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    .scroll-pane::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col">
+
+  <!-- Top Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-base sm:text-lg font-semibold text-slate-900 truncate">Arabic → English Lecture Transcriber</h1>
+          <p class="text-xs text-slate-500 truncate">Live speech recognition, real-time translation &amp; lecture notes</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 flex-wrap">
+        <span id="statusBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-700">
+          <span id="statusDot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+          <span id="statusText">Ready</span>
+        </span>
+        <span id="timerDisplay" class="font-mono text-xs sm:text-sm font-medium bg-slate-100 text-slate-700 px-2.5 py-1 rounded-lg">00:00:00</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Controls Bar -->
+  <section class="bg-white border-b border-slate-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- Left: Recording & Dialect -->
+      <div class="flex flex-wrap items-center gap-2.5">
+        <button id="recordBtn" type="button"
+          class="relative inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium text-white bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] transition shadow-sm">
+          <svg id="recordIcon" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
+          <span id="recordBtnText">Start Listening</span>
+        </button>
+
+        <div class="flex items-center gap-1.5 bg-slate-100 rounded-xl px-2.5 py-1.5 border border-slate-200">
+          <label for="dialectSelect" class="text-xs font-medium text-slate-600 whitespace-nowrap">Dialect:</label>
+          <select id="dialectSelect" class="bg-transparent text-xs sm:text-sm font-medium text-slate-800 focus:outline-none cursor-pointer">
+            <option value="ar-SA">Standard / Academic (ar-SA)</option>
+            <option value="ar-MA">Moroccan Arabic (ar-MA)</option>
+            <option value="ar-EG">Egyptian Arabic (ar-EG)</option>
+            <option value="ar-AE">Gulf Arabic (ar-AE)</option>
+            <option value="ar-LB">Levantine Arabic (ar-LB)</option>
+          </select>
+        </div>
+
+        <button id="sampleBtn" type="button"
+          class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 transition">
+          <svg class="w-4 h-4 text-amber-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/></svg>
+          <span>Demo Lecture</span>
+        </button>
+      </div>
+
+      <!-- Right: View & Export Controls -->
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- View Mode Switcher -->
+        <div class="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200" role="group" aria-label="View mode">
+          <button type="button" data-view="split" class="view-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-white text-slate-900 shadow-sm transition">Split</button>
+          <button type="button" data-view="english" class="view-btn px-2.5 py-1 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 transition">English</button>
+          <button type="button" data-view="bilingual" class="view-btn px-2.5 py-1 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 transition">Interleaved</button>
+        </div>
+
+        <!-- Font Size -->
+        <div class="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200" role="group" aria-label="Text size">
+          <button type="button" data-size="sm" class="size-btn px-2 py-1 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 transition">S</button>
+          <button type="button" data-size="md" class="size-btn px-2 py-1 rounded-lg text-xs font-medium bg-white text-slate-900 shadow-sm transition">M</button>
+          <button type="button" data-size="lg" class="size-btn px-2 py-1 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 transition">L</button>
+        </div>
+
+        <button id="glossaryBtn" type="button"
+          class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium text-indigo-700 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 transition">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/></svg>
+          <span>Glossary (<span id="glossaryCount">0</span>)</span>
+        </button>
+
+        <button id="exportBtn" type="button"
+          class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 transition">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+          <span>Export</span>
+        </button>
+
+        <button id="clearBtn" type="button"
+          class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium text-rose-600 bg-white border border-slate-200 hover:bg-rose-50 transition">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+          <span class="hidden sm:inline">Clear</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Browser Compatibility / Info Banner (hidden unless needed) -->
+  <div id="compatBanner" class="hidden bg-amber-50 border-b border-amber-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3 text-xs sm:text-sm text-amber-900">
+      <div class="flex items-center gap-2">
+        <svg class="w-4 h-4 text-amber-600 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
+        <span id="compatMessage">Live microphone speech recognition works best in Chrome, Edge, or Safari. You can still type or paste Arabic below to translate.</span>
+      </div>
+      <button id="dismissBannerBtn" type="button" class="text-amber-700 hover:text-amber-950 font-medium text-xs shrink-0">Dismiss</button>
+    </div>
+  </div>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-4 flex flex-col gap-4">
+
+    <!-- Search, Filter & Auto-scroll Bar -->
+    <div class="flex flex-wrap items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-slate-200 shadow-sm">
+      <div class="flex flex-wrap items-center gap-2 flex-1 min-w-[200px]">
+        <div class="relative flex-1 max-w-md">
+          <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input id="searchInput" type="text" placeholder="Search Arabic or English transcript..."
+            class="w-full pl-9 pr-3 py-1.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500" />
+        </div>
+        <button id="bookmarkFilterBtn" type="button"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg>
+          <span>Bookmarked (<span id="bookmarkCount">0</span>)</span>
+        </button>
+      </div>
+
+      <div class="flex items-center gap-4 text-xs text-slate-600">
+        <span>Segments: <strong id="segmentCount" class="text-slate-900">0</strong></span>
+        <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
+          <input id="autoScrollToggle" type="checkbox" checked class="rounded text-emerald-600 focus:ring-emerald-500" />
+          <span>Auto-scroll</span>
+        </label>
+        <button id="copyEnglishBtn" type="button"
+          class="inline-flex items-center gap-1 text-emerald-700 hover:text-emerald-800 font-medium">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+          <span>Copy English</span>
+        </button>
+        <button id="copyStudyGuideBtn" type="button"
+          class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 font-medium transition">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect width="6" height="4" x="9" y="3" rx="1"/><path d="M9 14h6"/><path d="M9 18h6"/></svg>
+          <span>Copy Study Guide</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Live Interim Caption Bar (shows real-time English + Arabic while speaking) -->
+    <div id="interimBar" class="hidden bg-emerald-50 border border-emerald-200 rounded-2xl px-4 py-3 space-y-1.5 shadow-xs">
+      <div class="flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-emerald-800 shrink-0">
+          <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+          <span>Live English Caption</span>
+        </div>
+        <span class="text-[11px] text-emerald-700/80">Updating in real time</span>
+      </div>
+      <p id="interimEnglishText" class="text-sm sm:text-base font-medium text-emerald-950 leading-snug">Listening...</p>
+      <p id="interimText" class="arabic-text text-xs sm:text-sm text-emerald-800/80 truncate"></p>
+    </div>
+
+    <!-- Transcript Display Area -->
+    <div id="transcriptContainer" class="flex-1 min-h-[340px]">
+      <!-- Empty State -->
+      <div id="emptyState" class="bg-white border border-slate-200 rounded-2xl p-8 sm:p-12 text-center flex flex-col items-center justify-center min-h-[340px]">
+        <div class="w-14 h-14 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mb-4">
+          <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
+        </div>
+        <h2 class="text-lg font-semibold text-slate-900 mb-1.5">Ready for Your Arabic Lecture</h2>
+        <p class="text-sm text-slate-600 max-w-md mb-6">
+          Click <strong>Start Listening</strong> to transcribe spoken Arabic and translate it to English in real time, or paste Arabic text below.
+        </p>
+        <div class="flex flex-wrap items-center justify-center gap-2.5">
+          <button id="emptyStartBtn" type="button"
+            class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium text-white bg-emerald-600 hover:bg-emerald-700 transition shadow-sm">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
+            <span>Start Listening</span>
+          </button>
+          <button id="emptyDemoBtn" type="button"
+            class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 transition">
+            <svg class="w-4 h-4 text-emerald-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+            <span>Play Demo Lecture</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Split View -->
+      <div id="splitView" class="hidden grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <!-- Arabic Pane -->
+        <div class="bg-white border border-slate-200 rounded-2xl flex flex-col h-[460px] shadow-sm overflow-hidden">
+          <div class="px-4 py-2.5 border-b border-slate-100 bg-slate-50/70 flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Arabic Transcript (Original)</span>
+            <span class="text-xs text-slate-400">RTL</span>
+          </div>
+          <div id="arabicPane" class="flex-1 overflow-y-auto scroll-pane p-4 space-y-3"></div>
+        </div>
+
+        <!-- English Pane -->
+        <div class="bg-white border border-slate-200 rounded-2xl flex flex-col h-[460px] shadow-sm overflow-hidden">
+          <div class="px-4 py-2.5 border-b border-slate-100 bg-slate-50/70 flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">English Translation</span>
+            <span class="text-xs text-slate-400">Live</span>
+          </div>
+          <div id="englishPane" class="flex-1 overflow-y-auto scroll-pane p-4 space-y-3"></div>
+        </div>
+      </div>
+
+      <!-- English-Only Focus View -->
+      <div id="englishOnlyView" class="hidden bg-white border border-slate-200 rounded-2xl flex flex-col h-[460px] shadow-sm overflow-hidden">
+        <div class="px-4 py-2.5 border-b border-slate-100 bg-slate-50/70 flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">English Lecture Feed</span>
+          <span class="text-xs text-slate-400">Focus Mode</span>
+        </div>
+        <div id="englishOnlyPane" class="flex-1 overflow-y-auto scroll-pane p-4 sm:p-6 space-y-3"></div>
+      </div>
+
+      <!-- Interleaved Bilingual View -->
+      <div id="bilingualView" class="hidden bg-white border border-slate-200 rounded-2xl flex flex-col h-[460px] shadow-sm overflow-hidden">
+        <div class="px-4 py-2.5 border-b border-slate-100 bg-slate-50/70 flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Bilingual Interleaved Transcript</span>
+          <span class="text-xs text-slate-400">Arabic + English</span>
+        </div>
+        <div id="bilingualPane" class="flex-1 overflow-y-auto scroll-pane p-4 space-y-3"></div>
+      </div>
+    </div>
+
+    <!-- Manual Arabic Input / Paste Box -->
+    <section class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
+      <div class="flex items-center justify-between mb-2">
+        <label for="manualArabicInput" class="text-xs sm:text-sm font-medium text-slate-700 flex items-center gap-1.5">
+          <svg class="w-4 h-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="M6 8h.001"/><path d="M10 8h.001"/><path d="M14 8h.001"/><path d="M18 8h.001"/><path d="M8 12h.001"/><path d="M12 12h.001"/><path d="M16 12h.001"/><path d="M7 16h10"/></svg>
+          <span>Manual Arabic Input / Paste Lecture Excerpt</span>
+        </label>
+        <span class="text-xs text-slate-400">Press Ctrl+Enter to translate &amp; add</span>
+      </div>
+      <div class="flex flex-col sm:flex-row gap-2.5">
+        <textarea id="manualArabicInput" rows="2" dir="rtl"
+          placeholder="اكتب أو الصق النص العربي هنا للترجمة إلى الإنجليزية..."
+          class="arabic-text flex-1 px-3.5 py-2 text-sm sm:text-base bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 resize-y"></textarea>
+        <button id="translateManualBtn" type="button"
+          class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium text-white bg-slate-900 hover:bg-slate-800 transition shrink-0 self-end sm:self-stretch">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg>
+          <span>Translate &amp; Add</span>
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Course Glossary Modal -->
+  <div id="glossaryModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-5 shadow-xl border border-slate-200 flex flex-col max-h-[85vh]">
+      <div class="flex items-center justify-between mb-2">
+        <div>
+          <h3 class="text-base font-semibold text-slate-900">Course Glossary</h3>
+          <p class="text-xs text-slate-500">Pin Arabic-to-English academic terms to highlight and keep translations consistent.</p>
+        </div>
+        <button id="closeGlossaryModalBtn" type="button" class="text-slate-400 hover:text-slate-700 p-1 rounded-lg">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 my-3">
+        <input id="glossaryArabicInput" type="text" dir="rtl" placeholder="المصطلح العربي..."
+          class="arabic-text px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500" />
+        <input id="glossaryEnglishInput" type="text" placeholder="English term (e.g. Neural Network)"
+          class="px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500" />
+      </div>
+      <button id="addGlossaryBtn" type="button"
+        class="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 transition mb-3">
+        <span>Pin Term to Glossary</span>
+      </button>
+
+      <div id="glossaryList" class="flex-1 overflow-y-auto scroll-pane space-y-2 min-h-[120px]"></div>
+    </div>
+  </div>
+
+  <!-- Export Modal -->
+  <div id="exportModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-xl border border-slate-200">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-base font-semibold text-slate-900">Export Lecture Transcript</h3>
+        <button id="closeExportModalBtn" type="button" class="text-slate-400 hover:text-slate-700 p-1 rounded-lg">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+      <p class="text-xs sm:text-sm text-slate-600 mb-4">Choose a format to download your transcribed and translated lecture notes.</p>
+      <div class="space-y-2">
+        <button type="button" data-export="bilingual-txt" class="export-option w-full flex items-center justify-between px-4 py-3 rounded-xl border border-slate-200 hover:bg-slate-50 text-left transition">
+          <div>
+            <div class="text-sm font-medium text-slate-900">Bilingual Transcript (.txt)</div>
+            <div class="text-xs text-slate-500">Timestamps, original Arabic, and English translation</div>
+          </div>
+          <svg class="w-4 h-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>
+        </button>
+        <button type="button" data-export="english-txt" class="export-option w-full flex items-center justify-between px-4 py-3 rounded-xl border border-slate-200 hover:bg-slate-50 text-left transition">
+          <div>
+            <div class="text-sm font-medium text-slate-900">English Only (.txt)</div>
+            <div class="text-xs text-slate-500">Clean English lecture notes with timestamps</div>
+          </div>
+          <svg class="w-4 h-4 text-emerald-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>
+        </button>
+        <button type="button" data-export="markdown" class="export-option w-full flex items-center justify-between px-4 py-3 rounded-xl border border-slate-200 hover:bg-slate-50 text-left transition">
+          <div>
+            <div class="text-sm font-medium text-slate-900">Markdown Study Notes (.md)</div>
+            <div class="text-xs text-slate-500">Formatted with bookmarked highlights</div>
+          </div>
+          <svg class="w-4 h-4 text-indigo-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+        </button>
+        <button type="button" data-export="srt" class="export-option w-full flex items-center justify-between px-4 py-3 rounded-xl border border-slate-200 hover:bg-slate-50 text-left transition">
+          <div>
+            <div class="text-sm font-medium text-slate-900">English Subtitles (.srt)</div>
+            <div class="text-xs text-slate-500">Timestamped subtitle format for lecture recordings</div>
+          </div>
+          <svg class="w-4 h-4 text-amber-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="14" x="3" y="5" rx="2" ry="2"/><path d="M7 15h4M15 15h2M7 11h2M13 11h4"/></svg>
+        </button>
+        <button type="button" data-export="audio" class="export-option w-full flex items-center justify-between px-4 py-3 rounded-xl border border-slate-200 hover:bg-slate-50 text-left transition">
+          <div>
+            <div class="text-sm font-medium text-slate-900">Lecture Audio Recording</div>
+            <div id="audioExportSubtitle" class="text-xs text-slate-500">Start Listening to record lecture audio</div>
+          </div>
+          <svg class="w-4 h-4 text-rose-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
+        </button>
+      </div>
+      <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+        <span class="text-xs text-slate-500">Save downloaded files to your Drive folder:</span>
+        <a href="https://drive.google.com/drive/folders/1WHvo_wA-TzpsFl83gOnt2rRUKReGHvH5" target="_blank" rel="noopener noreferrer"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 transition shrink-0">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+          <span>Open Drive Folder</span>
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Clear Confirmation Modal -->
+  <div id="clearModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-xl border border-slate-200">
+      <h3 class="text-base font-semibold text-slate-900 mb-1.5">Clear Lecture Transcript?</h3>
+      <p class="text-sm text-slate-600 mb-5">This will remove all current Arabic and English segments from this session. Export first if you want to keep them.</p>
+      <div class="flex items-center justify-end gap-2">
+        <button id="cancelClearBtn" type="button" class="px-3.5 py-2 rounded-xl text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 transition">Cancel</button>
+        <button id="confirmClearBtn" type="button" class="px-3.5 py-2 rounded-xl text-sm font-medium text-white bg-rose-600 hover:bg-rose-700 transition">Clear All</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="hidden fixed bottom-5 right-5 z-50 bg-slate-900 text-white text-xs sm:text-sm px-4 py-2.5 rounded-xl shadow-lg flex items-center gap-2 transition-opacity">
+    <span id="toastMsg"></span>
+  </div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'ar_en_lecture_transcript_v1';
+      const GLOSSARY_KEY = 'ar_en_course_glossary_v1';
+
+      const state = {
+        segments: [],
+        glossary: [],
+        isListening: false,
+        viewMode: 'split',
+        textSize: 'md',
+        searchQuery: '',
+        bookmarkedOnly: false,
+        autoScroll: true,
+        elapsedSeconds: 0,
+        timerInterval: null,
+        recognition: null,
+        demoInterval: null,
+        mediaRecorder: null,
+        audioStream: null,
+        audioChunks: [],
+        recordedAudioBlob: null,
+        recordedAudioExt: 'webm',
+        wakeLock: null,
+        interimTranslateTimer: null,
+        lastInterimSource: '',
+        interimRequestId: 0
+      };
+
+      const DEMO_LECTURE = [
+        {
+          arabic: 'أهلاً بكم جميعاً في محاضرة اليوم حول الذكاء الاصطناعي وتطبيقاته في التعليم.',
+          english: 'Welcome everyone to today’s lecture on artificial intelligence and its applications in education.'
+        },
+        {
+          arabic: 'سنبدأ أولاً بمناقشة كيفية عمل نماذج اللغة الكبيرة وفهم النصوص.',
+          english: 'We will begin first by discussing how large language models work and how they understand text.'
+        },
+        {
+          arabic: 'من المهم أن نلاحظ أن جودة البيانات المدخلة تؤثر بشكل مباشر على دقة النتائج.',
+          english: 'It is important to note that the quality of input data directly affects the accuracy of the results.'
+        },
+        {
+          arabic: 'في الجزء الثاني من المحاضرة، سنستعرض أمثلة عملية لترجمة المحاضرات الصوتية مباشرة.',
+          english: 'In the second part of the lecture, we will review practical examples of translating audio lectures live.'
+        }
+      ];
+
+      const els = {
+        recordBtn: document.getElementById('recordBtn'),
+        recordIcon: document.getElementById('recordIcon'),
+        recordBtnText: document.getElementById('recordBtnText'),
+        dialectSelect: document.getElementById('dialectSelect'),
+        sampleBtn: document.getElementById('sampleBtn'),
+        statusBadge: document.getElementById('statusBadge'),
+        statusDot: document.getElementById('statusDot'),
+        statusText: document.getElementById('statusText'),
+        timerDisplay: document.getElementById('timerDisplay'),
+        compatBanner: document.getElementById('compatBanner'),
+        compatMessage: document.getElementById('compatMessage'),
+        dismissBannerBtn: document.getElementById('dismissBannerBtn'),
+        searchInput: document.getElementById('searchInput'),
+        bookmarkFilterBtn: document.getElementById('bookmarkFilterBtn'),
+        bookmarkCount: document.getElementById('bookmarkCount'),
+        segmentCount: document.getElementById('segmentCount'),
+        autoScrollToggle: document.getElementById('autoScrollToggle'),
+        copyEnglishBtn: document.getElementById('copyEnglishBtn'),
+        copyStudyGuideBtn: document.getElementById('copyStudyGuideBtn'),
+        glossaryBtn: document.getElementById('glossaryBtn'),
+        glossaryCount: document.getElementById('glossaryCount'),
+        glossaryModal: document.getElementById('glossaryModal'),
+        closeGlossaryModalBtn: document.getElementById('closeGlossaryModalBtn'),
+        glossaryArabicInput: document.getElementById('glossaryArabicInput'),
+        glossaryEnglishInput: document.getElementById('glossaryEnglishInput'),
+        addGlossaryBtn: document.getElementById('addGlossaryBtn'),
+        glossaryList: document.getElementById('glossaryList'),
+        interimBar: document.getElementById('interimBar'),
+        interimText: document.getElementById('interimText'),
+        interimEnglishText: document.getElementById('interimEnglishText'),
+        transcriptContainer: document.getElementById('transcriptContainer'),
+        emptyState: document.getElementById('emptyState'),
+        emptyStartBtn: document.getElementById('emptyStartBtn'),
+        emptyDemoBtn: document.getElementById('emptyDemoBtn'),
+        splitView: document.getElementById('splitView'),
+        englishOnlyView: document.getElementById('englishOnlyView'),
+        bilingualView: document.getElementById('bilingualView'),
+        arabicPane: document.getElementById('arabicPane'),
+        englishPane: document.getElementById('englishPane'),
+        englishOnlyPane: document.getElementById('englishOnlyPane'),
+        bilingualPane: document.getElementById('bilingualPane'),
+        manualArabicInput: document.getElementById('manualArabicInput'),
+        translateManualBtn: document.getElementById('translateManualBtn'),
+        exportBtn: document.getElementById('exportBtn'),
+        exportModal: document.getElementById('exportModal'),
+        audioExportSubtitle: document.getElementById('audioExportSubtitle'),
+        closeExportModalBtn: document.getElementById('closeExportModalBtn'),
+        clearBtn: document.getElementById('clearBtn'),
+        clearModal: document.getElementById('clearModal'),
+        cancelClearBtn: document.getElementById('cancelClearBtn'),
+        confirmClearBtn: document.getElementById('confirmClearBtn'),
+        toast: document.getElementById('toast'),
+        toastMsg: document.getElementById('toastMsg')
+      };
+
+      function formatTime(totalSec) {
+        const hrs = String(Math.floor(totalSec / 3600)).padStart(2, '0');
+        const mins = String(Math.floor((totalSec % 3600) / 60)).padStart(2, '0');
+        const secs = String(totalSec % 60).padStart(2, '0');
+        return `${hrs}:${mins}:${secs}`;
+      }
+
+      function showToast(message) {
+        els.toastMsg.textContent = message;
+        els.toast.classList.remove('hidden');
+        clearTimeout(showToast._tid);
+        showToast._tid = setTimeout(() => {
+          els.toast.classList.add('hidden');
+        }, 2800);
+      }
+
+      function saveToStorage() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({
+            segments: state.segments,
+            elapsedSeconds: state.elapsedSeconds,
+            dialect: els.dialectSelect.value
+          }));
+        } catch (e) {
+          // Ignore storage quota or sandbox restrictions
+        }
+      }
+
+      function saveGlossary() {
+        try {
+          localStorage.setItem(GLOSSARY_KEY, JSON.stringify(state.glossary));
+        } catch (e) {
+          // Ignore storage errors
+        }
+      }
+
+      function loadGlossary() {
+        try {
+          const raw = localStorage.getItem(GLOSSARY_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) state.glossary = parsed;
+          }
+        } catch (e) {
+          // Ignore parse errors
+        }
+      }
+
+      function getGlossaryMatches(arabicText) {
+        if (!arabicText || state.glossary.length === 0) return [];
+        return state.glossary.filter(item => item.arabic && arabicText.includes(item.arabic));
+      }
+
+      function renderGlossaryBadges(arabicText) {
+        const matches = getGlossaryMatches(arabicText);
+        if (matches.length === 0) return '';
+        return `<div class="mt-2 flex flex-wrap gap-1.5">` + matches.map(m =>
+          `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-200"><span class="arabic-text">${escapeHtml(m.arabic)}</span><span>→</span><span>${escapeHtml(m.english)}</span></span>`
+        ).join('') + `</div>`;
+      }
+
+      function renderGlossaryModal() {
+        els.glossaryCount.textContent = String(state.glossary.length);
+        if (state.glossary.length === 0) {
+          els.glossaryList.innerHTML = `<div class="text-center py-6 text-xs text-slate-400 border border-dashed border-slate-200 rounded-xl">No terms pinned yet. Add course vocabulary above.</div>`;
+          return;
+        }
+        els.glossaryList.innerHTML = state.glossary.map(item => `
+          <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200">
+            <div class="flex items-center gap-2 min-w-0 flex-wrap">
+              <span class="arabic-text text-sm font-medium text-slate-900">${escapeHtml(item.arabic)}</span>
+              <span class="text-slate-400 text-xs">→</span>
+              <span class="text-sm font-medium text-indigo-700">${escapeHtml(item.english)}</span>
+            </div>
+            <button type="button" data-remove-glossary="${item.id}" title="Remove term"
+              class="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-slate-200/60 transition shrink-0">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+            </button>
+          </div>
+        `).join('');
+      }
+
+      function loadFromStorage() {
+        loadGlossary();
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return;
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed.segments)) {
+            state.segments = parsed.segments;
+          }
+          if (typeof parsed.elapsedSeconds === 'number') {
+            state.elapsedSeconds = parsed.elapsedSeconds;
+            els.timerDisplay.textContent = formatTime(state.elapsedSeconds);
+          }
+          if (parsed.dialect) {
+            els.dialectSelect.value = parsed.dialect;
+          }
+        } catch (e) {
+          // Ignore parse or storage errors
+        }
+      }
+
+      function escapeHtml(str) {
+        const div = document.createElement('div');
+        div.textContent = str;
+        return div.innerHTML;
+      }
+
+      async function translateArabicToEnglish(arabicText) {
+        const clean = arabicText.trim();
+        if (!clean) return '';
+        try {
+          const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(clean)}&langpair=ar|en`;
+          const res = await fetch(url);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          if (data && data.responseData && data.responseData.translatedText) {
+            return data.responseData.translatedText;
+          }
+          throw new Error('Unexpected translation response');
+        } catch (err) {
+          return '[Translation unavailable — check internet connection or retry]';
+        }
+      }
+
+      async function addSegment(arabicText, presetEnglish = null) {
+        const clean = arabicText.trim();
+        if (!clean) return;
+
+        const id = Date.now() + '-' + Math.random().toString(36).slice(2, 7);
+        const timestamp = formatTime(state.elapsedSeconds);
+        const seg = {
+          id,
+          timestamp,
+          seconds: state.elapsedSeconds,
+          arabic: clean,
+          english: presetEnglish !== null ? presetEnglish : 'Translating...',
+          translating: presetEnglish === null,
+          bookmarked: false
+        };
+
+        state.segments.push(seg);
+        renderGlossaryModal();
+      render();
+
+        if (presetEnglish === null) {
+          const translated = await translateArabicToEnglish(clean);
+          const target = state.segments.find(s => s.id === id);
+          if (target) {
+            target.english = translated;
+            target.translating = false;
+            saveToStorage();
+            render();
+          }
+        } else {
+          saveToStorage();
+        }
+      }
+
+      async function retrySegmentTranslation(id) {
+        const seg = state.segments.find(s => s.id === id);
+        if (!seg) return;
+        seg.translating = true;
+        seg.english = 'Translating...';
+        render();
+        seg.english = await translateArabicToEnglish(seg.arabic);
+        seg.translating = false;
+        saveToStorage();
+        render();
+      }
+
+      function toggleBookmark(id) {
+        const seg = state.segments.find(s => s.id === id);
+        if (!seg) return;
+        seg.bookmarked = !seg.bookmarked;
+        saveToStorage();
+        render();
+      }
+
+      function deleteSegment(id) {
+        state.segments = state.segments.filter(s => s.id !== id);
+        saveToStorage();
+        render();
+      }
+
+      function initSpeechRecognition() {
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SpeechRecognition) {
+          els.compatBanner.classList.remove('hidden');
+          return null;
+        }
+
+        const recognition = new SpeechRecognition();
+        recognition.continuous = true;
+        recognition.interimResults = true;
+        recognition.lang = els.dialectSelect.value;
+
+        recognition.onstart = () => {
+          state.isListening = true;
+          updateListeningUI();
+        };
+
+        recognition.onresult = (event) => {
+          let interim = '';
+          for (let i = event.resultIndex; i < event.results.length; i++) {
+            const transcript = event.results[i][0].transcript;
+            if (event.results[i].isFinal) {
+              clearTimeout(state.interimTranslateTimer);
+              state.interimTranslateTimer = null;
+              state.lastInterimSource = '';
+              state.interimRequestId += 1;
+              els.interimBar.classList.add('hidden');
+              els.interimText.textContent = '';
+              els.interimEnglishText.textContent = 'Listening...';
+              addSegment(transcript);
+            } else {
+              interim += transcript;
+            }
+          }
+          const cleanInterim = interim.trim();
+          if (cleanInterim) {
+            els.interimBar.classList.remove('hidden');
+            els.interimText.textContent = cleanInterim;
+            if (cleanInterim !== state.lastInterimSource && !state.interimTranslateTimer) {
+              state.interimTranslateTimer = setTimeout(async () => {
+                state.interimTranslateTimer = null;
+                const snapshot = els.interimText.textContent.trim();
+                if (!snapshot || !state.isListening) return;
+                state.lastInterimSource = snapshot;
+                const reqId = ++state.interimRequestId;
+                const en = await translateArabicToEnglish(snapshot);
+                if (reqId === state.interimRequestId && state.isListening && !els.interimBar.classList.contains('hidden')) {
+                  els.interimEnglishText.textContent = en;
+                }
+              }, 900);
+            }
+          }
+        };
+
+        recognition.onerror = (event) => {
+          if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+            els.compatBanner.classList.remove('hidden');
+            els.compatMessage.textContent = 'Microphone access was blocked. Allow microphone permission in your browser or use Manual Input / Demo Lecture below.';
+            stopListening();
+          } else if (event.error === 'no-speech' || event.error === 'aborted') {
+            // Keep running on silence or brief browser reset
+          } else {
+            showToast(`Speech recognition note: ${event.error}`);
+          }
+        };
+
+        recognition.onend = () => {
+          if (state.isListening) {
+            setTimeout(() => {
+              if (!state.isListening) return;
+              try {
+                recognition.lang = els.dialectSelect.value;
+                recognition.start();
+              } catch (e) {
+                setTimeout(() => {
+                  if (state.isListening) {
+                    try {
+                      recognition.lang = els.dialectSelect.value;
+                      recognition.start();
+                    } catch (err) {
+                      stopListening();
+                    }
+                  }
+                }, 1000);
+              }
+            }, 250);
+          } else {
+            updateListeningUI();
+          }
+        };
+
+        return recognition;
+      }
+
+      async function startAudioRecording() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
+          return;
+        }
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          state.audioStream = stream;
+          state.audioChunks = [];
+          const candidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'];
+          const mimeType = candidates.find(t => MediaRecorder.isTypeSupported(t)) || '';
+          const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+          state.recordedAudioExt = mimeType.includes('mp4') ? 'm4a' : (mimeType.includes('ogg') ? 'ogg' : 'webm');
+
+          recorder.ondataavailable = (e) => {
+            if (e.data && e.data.size > 0) {
+              state.audioChunks.push(e.data);
+            }
+          };
+
+          recorder.onstop = () => {
+            if (state.audioChunks.length > 0) {
+              const type = recorder.mimeType || 'audio/webm';
+              state.recordedAudioBlob = new Blob(state.audioChunks, { type });
+            }
+            if (state.audioStream) {
+              state.audioStream.getTracks().forEach(t => t.stop());
+              state.audioStream = null;
+            }
+          };
+
+          state.mediaRecorder = recorder;
+          recorder.start(1000);
+        } catch (e) {
+          // Speech recognition can still run if MediaRecorder is unavailable
+        }
+      }
+
+      function stopAudioRecording() {
+        if (state.mediaRecorder && state.mediaRecorder.state !== 'inactive') {
+          try {
+            state.mediaRecorder.stop();
+          } catch (e) {
+            // Ignore
+          }
+        } else if (state.audioStream) {
+          state.audioStream.getTracks().forEach(t => t.stop());
+          state.audioStream = null;
+        }
+      }
+
+      async function requestWakeLock() {
+        if ('wakeLock' in navigator) {
+          try {
+            state.wakeLock = await navigator.wakeLock.request('screen');
+          } catch (e) {
+            // Ignore if blocked or unsupported
+          }
+        }
+      }
+
+      function releaseWakeLock() {
+        if (state.wakeLock) {
+          try {
+            state.wakeLock.release();
+          } catch (e) {
+            // Ignore
+          }
+          state.wakeLock = null;
+        }
+      }
+
+      function startListening() {
+        if (state.demoInterval) {
+          clearInterval(state.demoInterval);
+          state.demoInterval = null;
+        }
+        if (!state.recognition) {
+          state.recognition = initSpeechRecognition();
+        }
+        if (!state.recognition) {
+          showToast('Live microphone is not supported in this browser. Try Demo Lecture or Manual Input.');
+          return;
+        }
+        try {
+          state.recognition.lang = els.dialectSelect.value;
+          state.isListening = true;
+          state.recognition.start();
+          startAudioRecording();
+          requestWakeLock();
+          startTimer();
+          updateListeningUI();
+        } catch (e) {
+          showToast('Could not start microphone. Check browser permissions.');
+          state.isListening = false;
+          updateListeningUI();
+        }
+      }
+
+      function stopListening() {
+        state.isListening = false;
+        clearTimeout(state.interimTranslateTimer);
+        state.interimTranslateTimer = null;
+        state.interimRequestId += 1;
+        if (state.recognition) {
+          try {
+            state.recognition.stop();
+          } catch (e) {
+            // Ignore
+          }
+        }
+        stopAudioRecording();
+        releaseWakeLock();
+        stopTimer();
+        els.interimBar.classList.add('hidden');
+        els.interimText.textContent = '';
+        els.interimEnglishText.textContent = 'Listening...';
+        updateListeningUI();
+      }
+
+      function startTimer() {
+        clearInterval(state.timerInterval);
+        state.timerInterval = setInterval(() => {
+          state.elapsedSeconds += 1;
+          els.timerDisplay.textContent = formatTime(state.elapsedSeconds);
+        }, 1000);
+      }
+
+      function stopTimer() {
+        clearInterval(state.timerInterval);
+        state.timerInterval = null;
+      }
+
+      function updateListeningUI() {
+        if (state.isListening) {
+          els.recordBtn.classList.remove('bg-emerald-600', 'hover:bg-emerald-700');
+          els.recordBtn.classList.add('bg-rose-600', 'hover:bg-rose-700', 'recording-pulse');
+          els.recordBtnText.textContent = 'Stop Listening';
+          els.recordIcon.innerHTML = '<rect width="14" height="14" x="5" y="5" rx="2"/>';
+          els.statusBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-rose-50 text-rose-700';
+          els.statusDot.className = 'w-2 h-2 rounded-full bg-rose-500 animate-pulse';
+          els.statusText.textContent = 'Listening (Arabic)';
+        } else {
+          els.recordBtn.classList.add('bg-emerald-600', 'hover:bg-emerald-700');
+          els.recordBtn.classList.remove('bg-rose-600', 'hover:bg-rose-700', 'recording-pulse');
+          els.recordBtnText.textContent = 'Start Listening';
+          els.recordIcon.innerHTML = '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/>';
+          els.statusBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-700';
+          els.statusDot.className = 'w-2 h-2 rounded-full bg-slate-400';
+          els.statusText.textContent = 'Ready';
+        }
+        if (window.lucide) lucide.createIcons();
+      }
+
+      function runDemoLecture() {
+        if (state.isListening) stopListening();
+        clearInterval(state.demoInterval);
+        let idx = 0;
+        showToast('Playing simulated Arabic lecture...');
+        startTimer();
+
+        const pushNext = () => {
+          if (idx >= DEMO_LECTURE.length) {
+            clearInterval(state.demoInterval);
+            state.demoInterval = null;
+            stopTimer();
+            showToast('Demo lecture finished.');
+            return;
+          }
+          const item = DEMO_LECTURE[idx++];
+          addSegment(item.arabic, item.english);
+        };
+
+        pushNext();
+        state.demoInterval = setInterval(pushNext, 2200);
+      }
+
+      function getSizeClasses() {
+        if (state.textSize === 'sm') return { ar: 'text-sm', en: 'text-xs sm:text-sm' };
+        if (state.textSize === 'lg') return { ar: 'text-lg sm:text-xl', en: 'text-base sm:text-lg' };
+        return { ar: 'text-base', en: 'text-sm sm:text-base' };
+      }
+
+      function getFilteredSegments() {
+        const q = state.searchQuery.trim().toLowerCase();
+        return state.segments.filter(seg => {
+          if (state.bookmarkedOnly && !seg.bookmarked) return false;
+          if (!q) return true;
+          return seg.arabic.toLowerCase().includes(q) || seg.english.toLowerCase().includes(q);
+        });
+      }
+
+      function renderActionButtons(seg) {
+        const bookmarkColor = seg.bookmarked ? 'text-amber-500' : 'text-slate-400 hover:text-amber-500';
+        return `
+          <div class="flex items-center gap-1">
+            <button type="button" data-action="bookmark" data-id="${seg.id}" title="Bookmark segment"
+              class="p-1 rounded-lg hover:bg-slate-100 transition ${bookmarkColor}">
+              <svg class="w-3.5 h-3.5 ${seg.bookmarked ? 'fill-current' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg>
+            </button>
+            <button type="button" data-action="retry" data-id="${seg.id}" title="Re-translate"
+              class="p-1 rounded-lg text-slate-400 hover:text-emerald-600 hover:bg-slate-100 transition">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
+            </button>
+            <button type="button" data-action="delete" data-id="${seg.id}" title="Remove segment"
+              class="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-slate-100 transition">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+            </button>
+          </div>
+        `;
+      }
+
+      function render() {
+        const total = state.segments.length;
+        const bookmarked = state.segments.filter(s => s.bookmarked).length;
+        els.segmentCount.textContent = String(total);
+        els.bookmarkCount.textContent = String(bookmarked);
+
+        if (state.bookmarkedOnly) {
+          els.bookmarkFilterBtn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border border-amber-300 bg-amber-50 text-amber-800 transition';
+        } else {
+          els.bookmarkFilterBtn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition';
+        }
+
+        if (total === 0) {
+          els.emptyState.classList.remove('hidden');
+          els.splitView.classList.add('hidden');
+          els.englishOnlyView.classList.add('hidden');
+          els.bilingualView.classList.add('hidden');
+          if (window.lucide) lucide.createIcons();
+          return;
+        }
+
+        els.emptyState.classList.add('hidden');
+        els.splitView.classList.toggle('hidden', state.viewMode !== 'split');
+        els.englishOnlyView.classList.toggle('hidden', state.viewMode !== 'english');
+        els.bilingualView.classList.toggle('hidden', state.viewMode !== 'bilingual');
+
+        const filtered = getFilteredSegments();
+        const sizes = getSizeClasses();
+
+        if (filtered.length === 0) {
+          const emptySearchHtml = `<div class="text-center py-12 text-sm text-slate-400">No matching transcript segments found.</div>`;
+          els.arabicPane.innerHTML = emptySearchHtml;
+          els.englishPane.innerHTML = emptySearchHtml;
+          els.englishOnlyPane.innerHTML = emptySearchHtml;
+          els.bilingualPane.innerHTML = emptySearchHtml;
+          if (window.lucide) lucide.createIcons();
+          return;
+        }
+
+        els.arabicPane.innerHTML = filtered.map(seg => `
+          <div class="p-3 rounded-xl border ${seg.bookmarked ? 'border-amber-300 bg-amber-50/40' : 'border-slate-100 bg-slate-50/70'}">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="font-mono text-[11px] text-slate-400">${seg.timestamp}</span>
+              ${renderActionButtons(seg)}
+            </div>
+            <p class="arabic-text ${sizes.ar} text-slate-900">${escapeHtml(seg.arabic)}</p>
+          </div>
+        `).join('');
+
+        els.englishPane.innerHTML = filtered.map(seg => `
+          <div class="p-3 rounded-xl border ${seg.bookmarked ? 'border-amber-300 bg-amber-50/40' : 'border-slate-100 bg-white'}">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="font-mono text-[11px] text-slate-400">${seg.timestamp}</span>
+              ${renderActionButtons(seg)}
+            </div>
+            <p class="${sizes.en} ${seg.translating ? 'text-slate-400 italic' : 'text-slate-800'} leading-relaxed">${escapeHtml(seg.english)}</p>
+            ${renderGlossaryBadges(seg.arabic)}
+          </div>
+        `).join('');
+
+        els.englishOnlyPane.innerHTML = filtered.map(seg => `
+          <div class="p-3.5 rounded-xl border ${seg.bookmarked ? 'border-amber-300 bg-amber-50/40' : 'border-slate-100 bg-slate-50/50'} flex items-start gap-3">
+            <span class="font-mono text-xs text-slate-400 pt-1 shrink-0">${seg.timestamp}</span>
+            <div class="flex-1">
+              <p class="${sizes.en} ${seg.translating ? 'text-slate-400 italic' : 'text-slate-900'} leading-relaxed">${escapeHtml(seg.english)}</p>
+              ${renderGlossaryBadges(seg.arabic)}
+            </div>
+            ${renderActionButtons(seg)}
+          </div>
+        `).join('');
+
+        els.bilingualPane.innerHTML = filtered.map(seg => `
+          <div class="p-3.5 rounded-xl border ${seg.bookmarked ? 'border-amber-300 bg-amber-50/40' : 'border-slate-200 bg-white'} space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="font-mono text-xs text-slate-400">${seg.timestamp}</span>
+              ${renderActionButtons(seg)}
+            </div>
+            <p class="arabic-text ${sizes.ar} text-slate-700 bg-slate-50 rounded-lg px-3 py-2">${escapeHtml(seg.arabic)}</p>
+            <p class="${sizes.en} ${seg.translating ? 'text-slate-400 italic' : 'text-slate-900 font-medium'} leading-relaxed px-1">${escapeHtml(seg.english)}</p>
+            ${renderGlossaryBadges(seg.arabic)}
+          </div>
+        `).join('');
+
+        if (state.autoScroll) {
+          [els.arabicPane, els.englishPane, els.englishOnlyPane, els.bilingualPane].forEach(pane => {
+            pane.scrollTop = pane.scrollHeight;
+          });
+        }
+
+        if (window.lucide) lucide.createIcons();
+      }
+
+      function copyText(text) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(() => {
+            showToast('English transcript copied to clipboard.');
+          }).catch(() => fallbackCopy(text));
+        } else {
+          fallbackCopy(text);
+        }
+      }
+
+      function fallbackCopy(text) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          showToast('English transcript copied to clipboard.');
+        } catch (e) {
+          showToast('Copy failed — please use Export instead.');
+        }
+        document.body.removeChild(ta);
+      }
+
+      function downloadFile(filename, content, mime = 'text/plain;charset=utf-8') {
+        const blob = new Blob([content], { type: mime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }
+
+      function exportTranscript(type) {
+        const dateTag = new Date().toISOString().slice(0, 10);
+        if (type === 'audio') {
+          if (state.isListening) {
+            showToast('Stop Listening first to finalize the audio recording.');
+            return;
+          }
+          if (!state.recordedAudioBlob) {
+            showToast('No audio recorded yet. Click Start Listening to record.');
+            return;
+          }
+          const url = URL.createObjectURL(state.recordedAudioBlob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `lecture-audio-${dateTag}.${state.recordedAudioExt}`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          els.exportModal.classList.add('hidden');
+          showToast('Audio recording downloaded.');
+          return;
+        }
+        if (state.segments.length === 0) {
+          showToast('Nothing to export yet.');
+          return;
+        }
+        if (type === 'bilingual-txt') {
+          const body = state.segments.map(s => `[${s.timestamp}]${s.bookmarked ? ' *' : ''}\nAR: ${s.arabic}\nEN: ${s.english}`).join('\n\n');
+          downloadFile(`lecture-bilingual-${dateTag}.txt`, body);
+        } else if (type === 'english-txt') {
+          const body = state.segments.map(s => `[${s.timestamp}] ${s.english}`).join('\n\n');
+          downloadFile(`lecture-english-${dateTag}.txt`, body);
+        } else if (type === 'markdown') {
+          const body = `# Lecture Transcript (${dateTag})\n\n` + state.segments.map(s =>
+            `### ${s.timestamp}${s.bookmarked ? ' (Bookmarked)' : ''}\n- **Arabic:** ${s.arabic}\n- **English:** ${s.english}`
+          ).join('\n\n');
+          downloadFile(`lecture-notes-${dateTag}.md`, body, 'text/markdown;charset=utf-8');
+        } else if (type === 'srt') {
+          const body = state.segments.map((s, idx) => {
+            const start = `${s.timestamp},000`;
+            const endSec = state.segments[idx + 1] ? Math.max(s.seconds + 1, state.segments[idx + 1].seconds) : s.seconds + 4;
+            const end = `${formatTime(endSec)},000`;
+            return `${idx + 1}\n${start} --> ${end}\n${s.english}`;
+          }).join('\n\n');
+          downloadFile(`lecture-subtitles-${dateTag}.srt`, body);
+        }
+        els.exportModal.classList.add('hidden');
+        showToast('Transcript downloaded.');
+      }
+
+      els.recordBtn.addEventListener('click', () => {
+        if (state.isListening) stopListening();
+        else startListening();
+      });
+
+      els.emptyStartBtn.addEventListener('click', startListening);
+      els.sampleBtn.addEventListener('click', runDemoLecture);
+      els.emptyDemoBtn.addEventListener('click', runDemoLecture);
+
+      els.dialectSelect.addEventListener('change', () => {
+        saveToStorage();
+        if (state.isListening) {
+          stopListening();
+          startListening();
+        }
+      });
+
+      els.dismissBannerBtn.addEventListener('click', () => {
+        els.compatBanner.classList.add('hidden');
+      });
+
+      document.querySelectorAll('.view-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.viewMode = btn.dataset.view;
+          document.querySelectorAll('.view-btn').forEach(b => {
+            const active = b.dataset.view === state.viewMode;
+            b.className = active
+              ? 'view-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-white text-slate-900 shadow-sm transition'
+              : 'view-btn px-2.5 py-1 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 transition';
+          });
+          render();
+        });
+      });
+
+      document.querySelectorAll('.size-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.textSize = btn.dataset.size;
+          document.querySelectorAll('.size-btn').forEach(b => {
+            const active = b.dataset.size === state.textSize;
+            b.className = active
+              ? 'size-btn px-2 py-1 rounded-lg text-xs font-medium bg-white text-slate-900 shadow-sm transition'
+              : 'size-btn px-2 py-1 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 transition';
+          });
+          render();
+        });
+      });
+
+      els.searchInput.addEventListener('input', (e) => {
+        state.searchQuery = e.target.value;
+        render();
+      });
+
+      els.bookmarkFilterBtn.addEventListener('click', () => {
+        state.bookmarkedOnly = !state.bookmarkedOnly;
+        render();
+      });
+
+      els.autoScrollToggle.addEventListener('change', (e) => {
+        state.autoScroll = e.target.checked;
+      });
+
+      els.copyEnglishBtn.addEventListener('click', () => {
+        if (state.segments.length === 0) {
+          showToast('No English transcript to copy yet.');
+          return;
+        }
+        const text = state.segments.map(s => `[${s.timestamp}] ${s.english}`).join('\n');
+        copyText(text);
+      });
+
+      els.copyStudyGuideBtn.addEventListener('click', () => {
+        if (state.segments.length === 0) {
+          showToast('No lecture transcript to format yet.');
+          return;
+        }
+        const sections = [
+          'Please summarize this lecture transcript into: (1) Key Concepts & Definitions, (2) Main Takeaways, and (3) Likely Exam Questions & Answers.',
+          ''
+        ];
+        if (state.glossary.length > 0) {
+          sections.push('=== COURSE GLOSSARY ===');
+          state.glossary.forEach(g => sections.push(`- ${g.arabic} = ${g.english}`));
+          sections.push('');
+        }
+        const bookmarked = state.segments.filter(s => s.bookmarked);
+        if (bookmarked.length > 0) {
+          sections.push('=== BOOKMARKED HIGHLIGHTS ===');
+          bookmarked.forEach(s => sections.push(`- [${s.timestamp}] ${s.english}`));
+          sections.push('');
+        }
+        sections.push('=== FULL LECTURE TRANSCRIPT ===');
+        state.segments.forEach(s => sections.push(`[${s.timestamp}] ${s.english}`));
+        copyText(sections.join('\n'));
+        showToast('Study guide prompt copied to clipboard.');
+      });
+
+      const addGlossaryItem = () => {
+        const ar = els.glossaryArabicInput.value.trim();
+        const en = els.glossaryEnglishInput.value.trim();
+        if (!ar || !en) {
+          showToast('Enter both an Arabic term and its English translation.');
+          return;
+        }
+        state.glossary.push({
+          id: Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+          arabic: ar,
+          english: en
+        });
+        els.glossaryArabicInput.value = '';
+        els.glossaryEnglishInput.value = '';
+        saveGlossary();
+        renderGlossaryModal();
+        render();
+      };
+
+      els.glossaryBtn.addEventListener('click', () => {
+        renderGlossaryModal();
+        els.glossaryModal.classList.remove('hidden');
+      });
+      els.closeGlossaryModalBtn.addEventListener('click', () => els.glossaryModal.classList.add('hidden'));
+      els.glossaryModal.addEventListener('click', (e) => {
+        if (e.target === els.glossaryModal) els.glossaryModal.classList.add('hidden');
+      });
+      els.addGlossaryBtn.addEventListener('click', addGlossaryItem);
+      els.glossaryEnglishInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          addGlossaryItem();
+        }
+      });
+      els.glossaryList.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-remove-glossary]');
+        if (!btn) return;
+        const gid = btn.dataset.removeGlossary;
+        state.glossary = state.glossary.filter(g => g.id !== gid);
+        saveGlossary();
+        renderGlossaryModal();
+        render();
+      });
+
+      els.transcriptContainer.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-action]');
+        if (!btn) return;
+        const { action, id } = btn.dataset;
+        if (action === 'bookmark') toggleBookmark(id);
+        else if (action === 'retry') retrySegmentTranslation(id);
+        else if (action === 'delete') deleteSegment(id);
+      });
+
+      const submitManual = () => {
+        const val = els.manualArabicInput.value.trim();
+        if (!val) return;
+        els.manualArabicInput.value = '';
+        addSegment(val);
+      };
+
+      els.translateManualBtn.addEventListener('click', submitManual);
+      els.manualArabicInput.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+          e.preventDefault();
+          submitManual();
+        }
+      });
+
+      els.exportBtn.addEventListener('click', () => {
+        if (state.isListening) {
+          els.audioExportSubtitle.textContent = 'Recording in progress — stop listening to download';
+        } else if (state.recordedAudioBlob) {
+          const mb = (state.recordedAudioBlob.size / (1024 * 1024)).toFixed(2);
+          const kb = Math.max(1, Math.round(state.recordedAudioBlob.size / 1024));
+          const sizeLabel = state.recordedAudioBlob.size >= 1024 * 1024 ? `${mb} MB` : `${kb} KB`;
+          els.audioExportSubtitle.textContent = `Ready to download (.${state.recordedAudioExt}, ${sizeLabel})`;
+        } else {
+          els.audioExportSubtitle.textContent = 'Start Listening to record lecture audio';
+        }
+        els.exportModal.classList.remove('hidden');
+      });
+      els.closeExportModalBtn.addEventListener('click', () => els.exportModal.classList.add('hidden'));
+      els.exportModal.addEventListener('click', (e) => {
+        if (e.target === els.exportModal) els.exportModal.classList.add('hidden');
+      });
+      document.querySelectorAll('.export-option').forEach(btn => {
+        btn.addEventListener('click', () => exportTranscript(btn.dataset.export));
+      });
+
+      els.clearBtn.addEventListener('click', () => {
+        if (state.segments.length === 0) {
+          showToast('Transcript is already empty.');
+          return;
+        }
+        els.clearModal.classList.remove('hidden');
+      });
+      els.cancelClearBtn.addEventListener('click', () => els.clearModal.classList.add('hidden'));
+      els.clearModal.addEventListener('click', (e) => {
+        if (e.target === els.clearModal) els.clearModal.classList.add('hidden');
+      });
+      els.confirmClearBtn.addEventListener('click', () => {
+        if (state.isListening) stopListening();
+        clearInterval(state.demoInterval);
+        state.demoInterval = null;
+        state.segments = [];
+        state.audioChunks = [];
+        state.recordedAudioBlob = null;
+        state.elapsedSeconds = 0;
+        els.timerDisplay.textContent = '00:00:00';
+        saveToStorage();
+        els.clearModal.classList.add('hidden');
+        render();
+        showToast('Transcript cleared.');
+      });
+
+      loadFromStorage();
+      if (!(window.SpeechRecognition || window.webkitSpeechRecognition)) {
+        els.compatBanner.classList.remove('hidden');
+      }
+      render();
+      if (window.lucide) lucide.createIcons();
+    })();
+  </script>
+</body>
+</html>
